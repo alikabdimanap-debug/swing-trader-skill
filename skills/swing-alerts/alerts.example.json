@@ -1,0 +1,32 @@
+{
+  "rules": [
+    {
+      "id": "nvda-plan-stop",
+      "symbol": "NVDA",
+      "type": "stop",
+      "price": 135.0,
+      "note": "swing stop"
+    },
+    {
+      "id": "nvda-plan-target",
+      "symbol": "NVDA",
+      "type": "target",
+      "price": 157.5,
+      "note": "swing target"
+    },
+    {
+      "id": "nvda-ema20-trail",
+      "symbol": "NVDA",
+      "type": "close_below",
+      "price": 138.0,
+      "note": "daily close below EMA20 trailing stop"
+    },
+    {
+      "id": "nvda-time-stop",
+      "symbol": "NVDA",
+      "type": "on_date",
+      "date": "2026-11-09",
+      "label": "time-stop: review/exit position"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "mcpServers": {
+    "alpaca": {
+      "command": "uvx",
+      "args": ["alpaca-mcp-server"],
+      "env": {
+        "ALPACA_API_KEY": "${ALPACA_API_KEY}",
+        "ALPACA_SECRET_KEY": "${ALPACA_SECRET_KEY}",
+        "ALPACA_PAPER_TRADE": "true",
+        "ALPACA_TOOLSETS": "account,trading,stock-data"
+      },
+      "variables": [
+        {
+          "name": "ALPACA_API_KEY",
+          "title": "Alpaca Paper API Key",
+          "description": "API Key ID from Alpaca Paper Trading dashboard (never paste in chat)."
+        },
+        {
+          "name": "ALPACA_SECRET_KEY",
+          "title": "Alpaca Paper Secret Key",
+          "description": "Secret Key from Alpaca Paper Trading dashboard."
+        }
+      ]
+    }
+  }
+}

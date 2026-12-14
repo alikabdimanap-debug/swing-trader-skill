@@ -1,0 +1,6 @@
+{
+  "name": "swing-trader-skill",
+  "displayName": "Swing Trader Skill",
+  "version": "1.0.0",
+  "description": "11 swing-trading skills for US stocks (long-only): daily chart scanner, news & SEC filings, swing entry/exit planning, multi-day Monte Carlo Time Machine with overnight gap modeling, portfolio-heat risk manager, paper broker (local & Alpaca/TradingView), and price/time-stop alerts."
+}
