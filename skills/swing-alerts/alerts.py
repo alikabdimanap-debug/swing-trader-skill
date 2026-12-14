@@ -21,6 +21,7 @@ import io
 import json
 import os
 import re
+import ssl
 import sys
 import time
 import urllib.error
@@ -230,10 +231,20 @@ _urlopen = urllib.request.urlopen
 _sleep = time.sleep
 
 
+def _ssl_context():
+    ca = ssl.get_default_verify_paths().cafile
+    if not ca and os.path.isfile("/etc/ssl/cert.pem"):
+        return ssl.create_default_context(cafile="/etc/ssl/cert.pem")
+    return ssl.create_default_context()
+
+
 def _get(url, timeout=20):
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
     try:
-        with _urlopen(req, timeout=timeout) as r:
+        kwargs = {"timeout": timeout}
+        if _urlopen is urllib.request.urlopen:
+            kwargs["context"] = _ssl_context()
+        with _urlopen(req, **kwargs) as r:
             return 200, r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         try:

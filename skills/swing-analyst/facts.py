@@ -45,6 +45,7 @@ import gzip
 import json
 import os
 import re
+import ssl
 import sys
 import time
 import urllib.error
@@ -89,6 +90,13 @@ def user_agent(cli=None, config="trader/config.json"):
     return ua
 
 
+def _ssl_context():
+    ca = ssl.get_default_verify_paths().cafile
+    if not ca and os.path.isfile("/etc/ssl/cert.pem"):
+        return ssl.create_default_context(cafile="/etc/ssl/cert.pem")
+    return ssl.create_default_context()
+
+
 class Fetcher(object):
     def __init__(self, ua=None, offline=None, pause=0.15):
         self.ua, self.offline, self.pause, self._last = ua, offline, pause, 0.0
@@ -109,7 +117,7 @@ class Fetcher(object):
         req = urllib.request.Request(url, headers={"User-Agent": self.ua,
                                                    "Accept-Encoding": "gzip"})
         try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            with urllib.request.urlopen(req, timeout=60, context=_ssl_context()) as resp:
                 data = resp.read()
                 if resp.headers.get("Content-Encoding") == "gzip":
                     data = gzip.decompress(data)

@@ -22,6 +22,7 @@ import gzip
 import json
 import os
 import random
+import ssl
 import sys
 import time
 import urllib.error
@@ -104,6 +105,13 @@ def to_yahoo(sym):
     return sym.upper().replace(".", "-")
 
 
+def _ssl_context():
+    ca = ssl.get_default_verify_paths().cafile
+    if not ca and os.path.isfile("/etc/ssl/cert.pem"):
+        return ssl.create_default_context(cafile="/etc/ssl/cert.pem")
+    return ssl.create_default_context()
+
+
 def yahoo_get(path):
     last = "no answer"
     for attempt in (0, 1):
@@ -111,7 +119,7 @@ def yahoo_get(path):
         for host in YAHOO_HOSTS:
             req = urllib.request.Request(host + path, headers={"User-Agent": UA, "Accept": "*/*"})
             try:
-                with urllib.request.urlopen(req, timeout=25) as r:
+                with urllib.request.urlopen(req, timeout=25, context=_ssl_context()) as r:
                     return r.read().decode("utf-8", "replace")
             except urllib.error.HTTPError as e:
                 last = "HTTP %d" % e.code

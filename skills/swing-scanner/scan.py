@@ -25,6 +25,7 @@ import gzip
 import json
 import os
 import re
+import ssl
 import sys
 import time
 import urllib.error
@@ -155,9 +156,16 @@ def session(d):
 
 # ---------------------------------------------------------------- network
 
+def _ssl_context():
+    ca = ssl.get_default_verify_paths().cafile
+    if not ca and os.path.isfile("/etc/ssl/cert.pem"):
+        return ssl.create_default_context(cafile="/etc/ssl/cert.pem")
+    return ssl.create_default_context()
+
+
 def http_get(url, timeout=20):
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as r:
         return r.read().decode("utf-8", "replace")
 
 
