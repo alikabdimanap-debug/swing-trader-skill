@@ -16,8 +16,8 @@ Run [check.py](./check.py) to validate `trader/orders.json` and record PASS/BLOC
 ## Commands
 
 ```bash
-python3 skills/swing-risk/check.py
-python3 skills/swing-risk/check.py --now "2026-10-19 10:15"
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-risk/check.py
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-risk/check.py --now "2026-10-19 10:15"
 ```
 
 ## Swing Risk Gates

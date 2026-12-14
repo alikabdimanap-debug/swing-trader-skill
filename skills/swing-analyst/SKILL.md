@@ -16,10 +16,10 @@ Run [facts.py](./facts.py) to inspect quarterly fundamentals and SEC filings bef
 ## Commands
 
 ```bash
-python3 skills/swing-analyst/facts.py AAPL
-python3 skills/swing-analyst/facts.py AAPL NVDA --quarters 8
-python3 skills/swing-analyst/facts.py AAPL --json
-python3 skills/swing-analyst/facts.py AAPL MSFT --metrics trader/metrics.json
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-analyst/facts.py AAPL
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-analyst/facts.py AAPL NVDA --quarters 8
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-analyst/facts.py AAPL --json
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-analyst/facts.py AAPL MSFT --metrics trader/metrics.json
 ```
 
 ## Notes

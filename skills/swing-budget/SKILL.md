@@ -16,8 +16,8 @@ Run [size.py](./size.py) to size a GTC bracket order from `trader/plan.json` and
 ## Commands
 
 ```bash
-python3 skills/swing-budget/size.py --write
-python3 skills/swing-budget/size.py --budget 10000 --max-loss 100 --write
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-budget/size.py --write
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-budget/size.py --budget 10000 --max-loss 100 --write
 ```
 
 ## Defaults

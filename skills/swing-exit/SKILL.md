@@ -16,9 +16,9 @@ Run [exit.py](./exit.py) to build a disciplined exit plan with stop, target, and
 ## Commands
 
 ```bash
-python3 skills/swing-exit/exit.py plan --stop swing-low --target 2R --write
-python3 skills/swing-exit/exit.py plan --symbol NVDA --entry 142.50 --stop atr:1.5 --target 3R --max-hold-days 15 --write
-python3 skills/swing-exit/exit.py plan --stop ema20 --target 2R --trail ema20 --earnings 2026-11-18 --before-earnings --write
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-exit/exit.py plan --stop swing-low --target 2R --write
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-exit/exit.py plan --symbol NVDA --entry 142.50 --stop atr:1.5 --target 3R --max-hold-days 15 --write
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-exit/exit.py plan --stop ema20 --target 2R --trail ema20 --earnings 2026-11-18 --before-earnings --write
 ```
 
 ## Stop & Holding Rules

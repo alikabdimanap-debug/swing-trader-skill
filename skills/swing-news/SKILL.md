@@ -15,10 +15,10 @@ Run [news.py](./news.py) to check fresh headlines and SEC EDGAR 8-K filings for 
 ## Commands
 
 ```bash
-python3 skills/swing-news/news.py --tickers TSLA NVDA --hours 72
-python3 skills/swing-news/news.py                                 # reads watchlist + plan + portfolio
-python3 skills/swing-news/news.py --tickers AAPL --all --hours 96
-python3 skills/swing-news/news.py --no-sec                        # Yahoo headlines only
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-news/news.py --tickers TSLA NVDA --hours 72
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-news/news.py                                 # reads watchlist + plan + portfolio
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-news/news.py --tickers AAPL --all --hours 96
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-news/news.py --no-sec                        # Yahoo headlines only
 ```
 
 ## Notes

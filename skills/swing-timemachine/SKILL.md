@@ -16,9 +16,9 @@ Run [timemachine.py](./timemachine.py) to test your planned swing trade (`trader
 ## Commands
 
 ```bash
-python3 skills/swing-timemachine/timemachine.py run --write
-python3 skills/swing-timemachine/timemachine.py run --symbol NVDA --entry 142.50 --stop 135.00 --target 157.50 --horizon 15 --write
-python3 skills/swing-timemachine/timemachine.py chart --from trader/timemachine.json
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-timemachine/timemachine.py run --write
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-timemachine/timemachine.py run --symbol NVDA --entry 142.50 --stop 135.00 --target 157.50 --horizon 15 --write
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-timemachine/timemachine.py chart --from trader/timemachine.json
 ```
 
 ## What It Models

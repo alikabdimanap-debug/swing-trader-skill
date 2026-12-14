@@ -15,10 +15,10 @@ Run [ptr.py](./ptr.py) to inspect public House Periodic Transaction Reports (PTR
 ## Commands
 
 ```bash
-python3 skills/swing-pelosi/ptr.py index --member pelosi
-python3 skills/swing-pelosi/ptr.py index --year 2026 --since 2026-10-01
-python3 skills/swing-pelosi/ptr.py new --member pelosi --read
-python3 skills/swing-pelosi/ptr.py fetch 20035143
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-pelosi/ptr.py index --member pelosi
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-pelosi/ptr.py index --year 2026 --since 2026-10-01
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-pelosi/ptr.py new --member pelosi --read
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-pelosi/ptr.py fetch 20035143
 ```
 
 ## Notes

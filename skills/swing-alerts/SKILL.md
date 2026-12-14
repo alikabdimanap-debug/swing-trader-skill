@@ -16,11 +16,11 @@ Run [alerts.py](./alerts.py) to monitor open swing trades (stop, target, daily c
 ## Commands
 
 ```bash
-python3 skills/swing-alerts/alerts.py clock
-python3 skills/swing-alerts/alerts.py add --from-plan
-python3 skills/swing-alerts/alerts.py add --symbol NVDA --close-below 138.00 --note "EMA20 trail"
-python3 skills/swing-alerts/alerts.py quote --holdings --write
-python3 skills/swing-alerts/alerts.py check
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-alerts/alerts.py clock
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-alerts/alerts.py add --from-plan
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-alerts/alerts.py add --symbol NVDA --close-below 138.00 --note "EMA20 trail"
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-alerts/alerts.py quote --holdings --write
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-alerts/alerts.py check
 ```
 
 ## Scheduling

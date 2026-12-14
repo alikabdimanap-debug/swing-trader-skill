@@ -17,10 +17,10 @@ Run [scan.py](./scan.py) to find liquid US stocks (long-only) matching swing set
 ## Commands
 
 ```bash
-python3 skills/swing-scanner/scan.py universe
-python3 skills/swing-scanner/scan.py daily --symbols NVDA,MSFT,AAPL,META,AMD
-python3 skills/swing-scanner/scan.py daily --setup pullback_ema20 --min-price 10
-python3 skills/swing-scanner/scan.py daily --limit 300
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-scanner/scan.py universe
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-scanner/scan.py daily --symbols NVDA,MSFT,AAPL,META,AMD
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-scanner/scan.py daily --setup pullback_ema20 --min-price 10
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-scanner/scan.py daily --limit 300
 ```
 
 ## Setups & Hold Horizon

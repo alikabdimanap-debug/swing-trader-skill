@@ -16,10 +16,10 @@ Run [entry.py](./entry.py) to confirm an entry trigger without chasing extended 
 ## Commands
 
 ```bash
-python3 skills/swing-entry/entry.py check NVDA --setup breakout --write
-python3 skills/swing-entry/entry.py check AAPL --setup pullback --ma 20 --write
-python3 skills/swing-entry/entry.py check TSLA --setup level --level 365.00 --min-vol-ratio 1.2 --write
-python3 skills/swing-entry/entry.py watchlist --watchlist trader/watchlist.json
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-entry/entry.py check NVDA --setup breakout --write
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-entry/entry.py check AAPL --setup pullback --ma 20 --write
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-entry/entry.py check TSLA --setup level --level 365.00 --min-vol-ratio 1.2 --write
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-entry/entry.py watchlist --watchlist trader/watchlist.json
 ```
 
 ## Status Values
