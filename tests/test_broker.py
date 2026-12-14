@@ -244,6 +244,55 @@ class BrokerAndPipelineTests(unittest.TestCase):
                 st = json.load(fh)
             self.assertEqual(st["history"][-1]["order_id"], "alpaca-ord-123")
 
+    def test_alpaca_sync_writes_live_cash_positions_and_bracket_levels(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_p = os.path.join(tmp, "config.json")
+            pf_p = os.path.join(tmp, "portfolio.json")
+            env_p = os.path.join(tmp, "alpaca.env")
+            with open(cfg_p, "w") as fh:
+                json.dump({"paper": True, "budget": 100000}, fh)
+            with open(env_p, "w") as fh:
+                fh.write("ALPACA_API_KEY=PKTESTKEY123456\nALPACA_SECRET_KEY=SECRETTEST123456\nALPACA_PAPER_TRADE=true\n")
+
+            orig_req = broker.alpaca_request
+
+            def fake_req(method, path, creds, payload=None, timeout=20):
+                if path == "/v2/account":
+                    return {"account_number": "PA3T28E6W", "cash": "98615.24", "equity": "100020.00"}
+                if path == "/v2/positions":
+                    return [{"symbol": "GE", "qty": "4", "avg_entry_price": "346.19", "current_price": "351.19"}]
+                if path.startswith("/v2/orders"):
+                    return [{
+                        "symbol": "GE", "side": "buy", "type": "market",
+                        "legs": [
+                            {"symbol": "GE", "side": "sell", "type": "limit", "limit_price": "394.77"},
+                            {"symbol": "GE", "side": "sell", "type": "stop", "stop_price": "321.90"},
+                        ],
+                    }]
+                raise AssertionError("unexpected path: " + path)
+
+            broker.alpaca_request = fake_req
+            try:
+                code, out, err = run_mod(broker, [
+                    "alpaca-sync", "--config", cfg_p, "--portfolio", pf_p, "--env-file", env_p, "--json",
+                ])
+                self.assertEqual(code, 0, err)
+            finally:
+                broker.alpaca_request = orig_req
+
+            pf = json.loads(out)
+            self.assertEqual(pf["source"], "alpaca_paper")
+            self.assertEqual(pf["account_number"], "PA3T28E6W")
+            self.assertEqual(pf["cash"], 98615.24)
+            self.assertEqual(pf["equity"], 100020.0)
+            self.assertEqual(len(pf["positions"]), 1)
+            pos = pf["positions"][0]
+            self.assertEqual(pos["symbol"], "GE")
+            self.assertEqual(pos["qty"], 4)
+            self.assertEqual(pos["stop"], 321.9)
+            self.assertEqual(pos["target"], 394.77)
+            self.assertAlmostEqual(pos["max_loss"], 97.16, places=2)
+
 
 if __name__ == "__main__":
     unittest.main()

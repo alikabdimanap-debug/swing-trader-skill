@@ -21,6 +21,7 @@ python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-broker/ticket.p
 python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-broker/ticket.py approve --index 0 --reply "yes buy 13 NVDA"
 python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-broker/ticket.py execute-local --index 0
 python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-broker/ticket.py alpaca-status
+python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-broker/ticket.py alpaca-sync
 python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-broker/ticket.py execute-alpaca --index 0
 python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-broker/ticket.py status --prices trader/prices.json
 python3 ~/.gemini/config/plugins/swing-trader-skill/skills/swing-broker/ticket.py close NVDA --price 157.50 --reason target

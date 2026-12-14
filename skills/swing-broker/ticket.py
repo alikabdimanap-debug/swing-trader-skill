@@ -740,6 +740,93 @@ def cmd_execute_alpaca(a):
     return 0
 
 
+def _collect_bracket_levels(orders):
+    """Extract open sell stop/target prices per symbol from flat or nested orders."""
+    stops, targets = {}, {}
+
+    def walk(o):
+        if not isinstance(o, dict):
+            return
+        sym = str(o.get("symbol") or "").upper()
+        side = str(o.get("side") or "").lower()
+        otype = str(o.get("type") or o.get("order_type") or "").lower()
+        if sym and side == "sell":
+            if o.get("stop_price") is not None and otype in ("stop", "stop_limit"):
+                stops[sym] = round(float(o["stop_price"]), 2)
+            elif o.get("limit_price") is not None and otype == "limit":
+                targets[sym] = round(float(o["limit_price"]), 2)
+        for leg in (o.get("legs") or []):
+            walk(leg)
+
+    for ord_item in (orders or []):
+        walk(ord_item)
+    return stops, targets
+
+
+def cmd_alpaca_sync(a):
+    cfg = read_json(a.config) or {}
+    if not cfg.get("paper", True):
+        raise BrokerError("alpaca-sync only runs in paper mode (paper: true)")
+    creds = load_alpaca_env(a.env_file)
+    acct = alpaca_request("GET", "/v2/account", creds)
+    raw_positions = alpaca_request("GET", "/v2/positions", creds)
+    open_orders = alpaca_request("GET", "/v2/orders?status=open&nested=true", creds)
+    stops, targets = _collect_bracket_levels(open_orders)
+
+    existing_pf = read_json(a.portfolio) or {}
+    existing_by_sym = {
+        str(p.get("symbol") or p.get("ticker") or "").upper(): p
+        for p in (existing_pf.get("positions") or [])
+    }
+
+    cash = round(float(acct.get("cash") or 0.0), 2)
+    equity = round(float(acct.get("equity") or cash), 2)
+    starting_budget = float(existing_pf.get("starting_budget") or equity)
+
+    positions = []
+    for p in (raw_positions or []):
+        sym = str(p.get("symbol") or "").upper()
+        qty = float(p.get("qty") or 0.0)
+        if not sym or qty <= 0:
+            continue
+        entry = round(float(p.get("avg_entry_price") or 0.0), 2)
+        last_px = round(float(p.get("current_price") or entry), 2)
+        prev = existing_by_sym.get(sym, {})
+        stop = stops.get(sym, prev.get("stop"))
+        target = targets.get(sym, prev.get("target"))
+        max_loss = round(qty * max(0.0, entry - float(stop)), 2) if stop is not None else None
+        pos_doc = {
+            "symbol": sym,
+            "qty": int(qty) if qty == int(qty) else qty,
+            "entry": entry,
+            "last_price": last_px,
+            "stop": stop,
+            "target": target,
+            "max_loss": max_loss,
+        }
+        for k in ("entry_date", "max_hold_days", "exit_by_date", "earnings_date", "trail_rule"):
+            if prev.get(k) is not None:
+                pos_doc[k] = prev[k]
+        positions.append(pos_doc)
+
+    pf = {
+        "source": "alpaca_paper",
+        "account_number": acct.get("account_number"),
+        "cash": cash,
+        "equity": equity,
+        "starting_budget": round(starting_budget, 2),
+        "positions": positions,
+        "updated_at": now_utc_iso(),
+    }
+    write_json(a.portfolio, pf)
+    if a.json:
+        print(json.dumps(pf, indent=2))
+    else:
+        print("Synced Alpaca Paper %s -> %s: Cash $%.2f, Equity $%.2f, Open %d position(s)." % (
+            pf.get("account_number") or "?", a.portfolio, cash, equity, len(positions)))
+    return 0
+
+
 def cmd_log(a):
     st = read_json(a.state) or {}
     jdoc = read_json(a.journal) or {}
@@ -835,6 +922,10 @@ def main(argv=None):
     p.add_argument("--index", type=int, default=0)
     p.add_argument("--env-file", default="trader/alpaca.env")
 
+    p = sub.add_parser("alpaca-sync", help="sync Alpaca Paper account and positions into trader/portfolio.json")
+    common(p)
+    p.add_argument("--env-file", default="trader/alpaca.env")
+
     a = ap.parse_args(argv)
     if not a.cmd:
         ap.print_help()
@@ -846,6 +937,7 @@ def main(argv=None):
             "close": cmd_close, "close-ticket": cmd_close_ticket,
             "fill": cmd_fill, "log": cmd_log,
             "alpaca-status": cmd_alpaca_status, "execute-alpaca": cmd_execute_alpaca,
+            "alpaca-sync": cmd_alpaca_sync,
         }[a.cmd](a)
     except BrokerError as e:
         print("broker: %s" % e, file=sys.stderr)
