@@ -152,6 +152,98 @@ class BrokerAndPipelineTests(unittest.TestCase):
             self.assertEqual(len(jdoc["trades"]), 1)
             self.assertAlmostEqual(jdoc["trades"][0]["r_multiple"], 2.0, places=1)
 
+    def test_alpaca_order_payload_and_execute_alpaca_gates(self):
+        order = {
+            "symbol": "GE", "side": "buy", "qty": 4, "type": "market",
+            "time_in_force": "gtc", "order_class": "bracket",
+            "stop_loss_stop_price": 321.9, "take_profit_limit_price": 394.77,
+        }
+        payload = broker.alpaca_order_payload(order)
+        self.assertEqual(payload["symbol"], "GE")
+        self.assertEqual(payload["qty"], "4")
+        self.assertEqual(payload["time_in_force"], "day")
+        self.assertEqual(payload["order_class"], "bracket")
+        self.assertEqual(payload["stop_loss"], {"stop_price": "321.9"})
+        self.assertEqual(payload["take_profit"], {"limit_price": "394.77"})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            orders_p = os.path.join(tmp, "orders.json")
+            risk_p = os.path.join(tmp, "risk.json")
+            state_p = os.path.join(tmp, "state.json")
+            cfg_p = os.path.join(tmp, "config.json")
+            env_p = os.path.join(tmp, "alpaca.env")
+
+            with open(orders_p, "w") as fh:
+                json.dump({"orders": [order]}, fh)
+            with open(env_p, "w") as fh:
+                fh.write("ALPACA_API_KEY=PKTESTKEY123456\nALPACA_SECRET_KEY=SECRETTEST123456\nALPACA_PAPER_TRADE=true\n")
+
+            # 1. Refuses if paper: false
+            with open(cfg_p, "w") as fh:
+                json.dump({"paper": False}, fh)
+            code, _, err = run_mod(broker, [
+                "execute-alpaca", "--orders", orders_p, "--risk", risk_p,
+                "--state", state_p, "--config", cfg_p, "--env-file", env_p,
+            ])
+            self.assertEqual(code, 2)
+            self.assertIn("paper mode", err)
+
+            # 2. Refuses if risk verdict not PASS
+            with open(cfg_p, "w") as fh:
+                json.dump({"paper": True}, fh)
+            fp = broker.fingerprint(order)
+            with open(risk_p, "w") as fh:
+                json.dump({"results": [{"fingerprint": fp, "verdict": "BLOCK"}]}, fh)
+            code, _, err = run_mod(broker, [
+                "execute-alpaca", "--orders", orders_p, "--risk", risk_p,
+                "--state", state_p, "--config", cfg_p, "--env-file", env_p,
+            ])
+            self.assertEqual(code, 2)
+            self.assertIn("did not PASS", err)
+
+            # 3. Refuses if PASS but not APPROVED
+            with open(risk_p, "w") as fh:
+                json.dump({"results": [{"fingerprint": fp, "verdict": "PASS"}]}, fh)
+            code, _, err = run_mod(broker, [
+                "execute-alpaca", "--orders", orders_p, "--risk", risk_p,
+                "--state", state_p, "--config", cfg_p, "--env-file", env_p,
+            ])
+            self.assertEqual(code, 2)
+            self.assertIn("APPROVED", err)
+
+            # 4. Approve then execute-alpaca with mocked alpaca_request
+            code, _, err = run_mod(broker, [
+                "approve", "--index", "0", "--reply", "yes buy 4 GE",
+                "--orders", orders_p, "--risk", risk_p, "--state", state_p,
+            ])
+            self.assertEqual(code, 0, err)
+
+            orig_req = broker.alpaca_request
+            seen = []
+
+            def fake_req(method, path, creds, payload=None, timeout=20):
+                seen.append((method, path, payload))
+                return {"id": "alpaca-ord-123", "status": "accepted"}
+
+            broker.alpaca_request = fake_req
+            try:
+                code, out, err = run_mod(broker, [
+                    "execute-alpaca", "--index", "0", "--orders", orders_p, "--risk", risk_p,
+                    "--state", state_p, "--config", cfg_p, "--env-file", env_p, "--json",
+                ])
+                self.assertEqual(code, 0, err)
+            finally:
+                broker.alpaca_request = orig_req
+
+            self.assertEqual(len(seen), 1)
+            self.assertEqual(seen[0][0], "POST")
+            self.assertEqual(seen[0][1], "/v2/orders")
+            res = json.loads(out)
+            self.assertEqual(res["submitted"]["order_id"], "alpaca-ord-123")
+            with open(state_p) as fh:
+                st = json.load(fh)
+            self.assertEqual(st["history"][-1]["order_id"], "alpaca-ord-123")
+
 
 if __name__ == "__main__":
     unittest.main()

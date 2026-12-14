@@ -25,9 +25,13 @@ import hashlib
 import json
 import os
 import re
+import ssl
 import sys
+import urllib.error
+import urllib.request
 
 DEFAULT_BUDGET = 10000.0
+ALPACA_PAPER_BASE = "https://paper-api.alpaca.markets"
 
 
 class BrokerError(Exception):
@@ -106,6 +110,90 @@ def tool_input(order):
     if order.get("take_profit_limit_price") is not None:
         out["take_profit_limit_price"] = order["take_profit_limit_price"]
     return out
+
+
+def _ssl_context():
+    ca = ssl.get_default_verify_paths().cafile
+    if not ca and os.path.isfile("/etc/ssl/cert.pem"):
+        return ssl.create_default_context(cafile="/etc/ssl/cert.pem")
+    return ssl.create_default_context()
+
+
+def load_alpaca_env(env_path="trader/alpaca.env"):
+    """Load Alpaca Paper API keys from env_path or OS environment. Strictly paper-only."""
+    env = {}
+    if env_path and os.path.isfile(env_path):
+        with open(env_path, encoding="utf-8") as fh:
+            for raw in fh:
+                line = raw.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                env[k.strip()] = v.strip().strip("\"'")
+    key = (env.get("ALPACA_API_KEY") or os.environ.get("ALPACA_API_KEY") or "").strip()
+    secret = (env.get("ALPACA_SECRET_KEY") or os.environ.get("ALPACA_SECRET_KEY") or "").strip()
+    paper = (env.get("ALPACA_PAPER_TRADE") or os.environ.get("ALPACA_PAPER_TRADE") or "true").strip().lower()
+    if paper not in ("true", "1", "yes"):
+        raise BrokerError("ALPACA_PAPER_TRADE must be 'true' (live trading is disabled)")
+    if not key or not secret or "PASTE_YOUR" in key or "PASTE_YOUR" in secret:
+        raise BrokerError("Alpaca Paper API keys not configured in %s" % env_path)
+    return {"api_key": key, "secret_key": secret, "paper": True}
+
+
+def alpaca_request(method, path, creds, payload=None, timeout=20):
+    url = ALPACA_PAPER_BASE + path
+    headers = {
+        "APCA-API-KEY-ID": creds["api_key"],
+        "APCA-API-SECRET-KEY": creds["secret_key"],
+        "Accept": "application/json",
+    }
+    data = None
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers=headers, method=method.upper())
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as resp:
+            body = resp.read().decode("utf-8", "replace")
+            return json.loads(body) if body.strip() else {}
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", "replace") if exc.fp else ""
+        raise BrokerError("Alpaca Paper HTTP %d on %s %s: %s" % (exc.code, method, path, body[:300]))
+    except urllib.error.URLError as exc:
+        raise BrokerError("Could not reach Alpaca Paper API: %s" % exc.reason)
+
+
+def alpaca_order_payload(order):
+    """Build exact Alpaca REST v2 POST /v2/orders JSON payload."""
+    otype = str(order.get("type") or "market").lower()
+    tif = str(order.get("time_in_force") or "gtc").lower()
+    # Alpaca REST v2 requires market parent orders to use day (attached bracket legs remain GTC).
+    if otype == "market" and tif == "gtc":
+        tif = "day"
+    body = {
+        "symbol": str(order["symbol"]).upper(),
+        "side": str(order["side"]).lower(),
+        "type": otype,
+        "time_in_force": tif,
+    }
+    if order.get("qty") is not None:
+        body["qty"] = _norm_num(order["qty"])
+    if order.get("notional") is not None:
+        body["notional"] = _norm_num(order["notional"])
+    if order.get("limit_price") is not None:
+        body["limit_price"] = _norm_num(order["limit_price"])
+    stop = order.get("stop_loss_stop_price")
+    target = order.get("take_profit_limit_price")
+    oclass = order.get("order_class")
+    if (stop is not None or target is not None) and not oclass:
+        oclass = "bracket"
+    if oclass:
+        body["order_class"] = oclass
+    if target is not None:
+        body["take_profit"] = {"limit_price": _norm_num(target)}
+    if stop is not None:
+        body["stop_loss"] = {"stop_price": _norm_num(stop)}
+    return body
 
 
 def risk_verdict(risk_doc, fp):
@@ -577,6 +665,81 @@ def cmd_fill(a):
     return 0
 
 
+def cmd_alpaca_status(a):
+    cfg = read_json(a.config) or {}
+    if not cfg.get("paper", True):
+        raise BrokerError("alpaca-status only runs in paper mode (paper: true)")
+    creds = load_alpaca_env(a.env_file)
+    acct = alpaca_request("GET", "/v2/account", creds)
+    positions = alpaca_request("GET", "/v2/positions", creds)
+    orders = alpaca_request("GET", "/v2/orders?status=open", creds)
+    out = {
+        "account_number": acct.get("account_number"),
+        "status": acct.get("status"),
+        "currency": acct.get("currency"),
+        "cash": acct.get("cash"),
+        "equity": acct.get("equity"),
+        "buying_power": acct.get("buying_power"),
+        "positions": positions,
+        "open_orders": orders,
+    }
+    if a.json:
+        print(json.dumps(out, indent=2))
+    else:
+        print("Alpaca Paper (%s | %s): Equity $%s | Cash $%s | Buying Power $%s" % (
+            out["account_number"], out["status"], out["equity"], out["cash"], out["buying_power"]))
+        print("Open positions (%d):" % len(positions))
+        for p in positions:
+            print("  %-6s %s sh  avg $%s -> $%s  P&L $%s" % (
+                p.get("symbol"), p.get("qty"), p.get("avg_entry_price"),
+                p.get("current_price"), p.get("unrealized_pl")))
+        print("Open orders (%d):" % len(orders))
+        for o in orders:
+            print("  %s %s %s (%s, %s) [%s] id=%s" % (
+                str(o.get("side", "")).upper(), o.get("qty"), o.get("symbol"),
+                o.get("type"), o.get("time_in_force"), o.get("status"), o.get("id")))
+    return 0
+
+
+def cmd_execute_alpaca(a):
+    cfg = read_json(a.config) or {}
+    if not cfg.get("paper", True):
+        raise BrokerError("execute-alpaca only runs in paper mode (paper: true)")
+    odoc = read_json(a.orders, required=True)
+    order = _pick_order(odoc, a.index)
+    risk_doc = read_json(a.risk, required=True)
+    state_doc = read_json(a.state)
+    st, rv, _ = status_of(order, risk_doc, state_doc)
+    if rv is None or rv.get("verdict") != "PASS":
+        raise BrokerError("order #%d did not PASS swing-risk" % a.index)
+    if st != "APPROVED":
+        raise BrokerError("order #%d status is %s (must be APPROVED via approve --reply 'yes ...')" % (a.index, st))
+
+    creds = load_alpaca_env(a.env_file)
+    payload = alpaca_order_payload(order)
+    resp = alpaca_request("POST", "/v2/orders", creds, payload=payload)
+    fp = fingerprint(order)
+    rec = {
+        "at": now_utc_iso(),
+        "action": "submitted",
+        "mode": "alpaca_paper",
+        "fingerprint": fp,
+        "order_id": resp.get("id"),
+        "symbol": str(order["symbol"]).upper(),
+        "side": str(order["side"]).lower(),
+        "qty": order.get("qty"),
+        "status": resp.get("status"),
+    }
+    append_state(a.state, rec)
+    if a.json:
+        print(json.dumps({"submitted": rec, "alpaca_response": resp}, indent=2))
+    else:
+        print("SUBMITTED (Alpaca Paper): %s %s %s (%s, %s) -> id=%s status=%s" % (
+            payload["side"].upper(), payload.get("qty", payload.get("notional")), payload["symbol"],
+            payload["type"], payload["time_in_force"], resp.get("id"), resp.get("status")))
+    return 0
+
+
 def cmd_log(a):
     st = read_json(a.state) or {}
     jdoc = read_json(a.journal) or {}
@@ -663,6 +826,15 @@ def main(argv=None):
     p = sub.add_parser("log", help="show broker history and closed trade journal")
     common(p)
 
+    p = sub.add_parser("alpaca-status", help="check live Alpaca Paper account, positions and open orders")
+    common(p)
+    p.add_argument("--env-file", default="trader/alpaca.env")
+
+    p = sub.add_parser("execute-alpaca", help="submit an approved order to Alpaca Paper API")
+    common(p)
+    p.add_argument("--index", type=int, default=0)
+    p.add_argument("--env-file", default="trader/alpaca.env")
+
     a = ap.parse_args(argv)
     if not a.cmd:
         ap.print_help()
@@ -673,6 +845,7 @@ def main(argv=None):
             "execute-local": cmd_execute_local, "status": cmd_status,
             "close": cmd_close, "close-ticket": cmd_close_ticket,
             "fill": cmd_fill, "log": cmd_log,
+            "alpaca-status": cmd_alpaca_status, "execute-alpaca": cmd_execute_alpaca,
         }[a.cmd](a)
     except BrokerError as e:
         print("broker: %s" % e, file=sys.stderr)
