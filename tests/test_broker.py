@@ -166,6 +166,14 @@ class BrokerAndPipelineTests(unittest.TestCase):
         self.assertEqual(payload["stop_loss"], {"stop_price": "321.9"})
         self.assertEqual(payload["take_profit"], {"limit_price": "394.77"})
 
+        # With plan.entry present, market+gtc+bracket converts to marketable limit+gtc so legs never expire at EOD
+        order_with_entry = dict(order, plan={"entry": 340.0})
+        payload_gtc = broker.alpaca_order_payload(order_with_entry)
+        self.assertEqual(payload_gtc["type"], "limit")
+        self.assertEqual(payload_gtc["time_in_force"], "gtc")
+        self.assertEqual(payload_gtc["limit_price"], "341.7")
+        self.assertEqual(payload_gtc["order_class"], "bracket")
+
         with tempfile.TemporaryDirectory() as tmp:
             orders_p = os.path.join(tmp, "orders.json")
             risk_p = os.path.join(tmp, "risk.json")
@@ -292,6 +300,54 @@ class BrokerAndPipelineTests(unittest.TestCase):
             self.assertEqual(pos["stop"], 321.9)
             self.assertEqual(pos["target"], 394.77)
             self.assertAlmostEqual(pos["max_loss"], 97.16, places=2)
+
+    def test_protect_alpaca_submits_gtc_oco(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_p = os.path.join(tmp, "config.json")
+            state_p = os.path.join(tmp, "state.json")
+            env_p = os.path.join(tmp, "alpaca.env")
+            with open(env_p, "w") as fh:
+                fh.write("ALPACA_API_KEY=PKTESTKEY123456\nALPACA_SECRET_KEY=SECRETTEST123456\nALPACA_PAPER_TRADE=true\n")
+
+            with open(cfg_p, "w") as fh:
+                json.dump({"paper": False}, fh)
+            code, _, err = run_mod(broker, [
+                "protect-alpaca", "GE", "--qty", "4", "--stop", "321.90", "--target", "394.77",
+                "--config", cfg_p, "--state", state_p, "--env-file", env_p,
+            ])
+            self.assertEqual(code, 2)
+            self.assertIn("paper mode", err)
+
+            with open(cfg_p, "w") as fh:
+                json.dump({"paper": True}, fh)
+            orig_req = broker.alpaca_request
+            seen = []
+
+            def fake_req(method, path, creds, payload=None, timeout=20):
+                seen.append((method, path, payload))
+                return {"id": "oco-999", "status": "accepted"}
+
+            broker.alpaca_request = fake_req
+            try:
+                code, out, err = run_mod(broker, [
+                    "protect-alpaca", "GE", "--qty", "4", "--stop", "321.90", "--target", "394.77",
+                    "--config", cfg_p, "--state", state_p, "--env-file", env_p, "--json",
+                ])
+                self.assertEqual(code, 0, err)
+            finally:
+                broker.alpaca_request = orig_req
+
+            self.assertEqual(len(seen), 1)
+            self.assertEqual(seen[0][0], "POST")
+            self.assertEqual(seen[0][1], "/v2/orders")
+            self.assertEqual(seen[0][2], {
+                "symbol": "GE", "side": "sell", "qty": "4", "type": "limit",
+                "time_in_force": "gtc", "order_class": "oco",
+                "take_profit": {"limit_price": "394.77"},
+                "stop_loss": {"stop_price": "321.9"},
+            })
+            res = json.loads(out)
+            self.assertEqual(res["protected"]["order_id"], "oco-999")
 
 
 if __name__ == "__main__":

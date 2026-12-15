@@ -167,9 +167,24 @@ def alpaca_order_payload(order):
     """Build exact Alpaca REST v2 POST /v2/orders JSON payload."""
     otype = str(order.get("type") or "market").lower()
     tif = str(order.get("time_in_force") or "gtc").lower()
-    # Alpaca REST v2 requires market parent orders to use day (attached bracket legs remain GTC).
+    stop = order.get("stop_loss_stop_price")
+    target = order.get("take_profit_limit_price")
+    oclass = order.get("order_class")
+    if (stop is not None or target is not None) and not oclass:
+        oclass = "bracket"
+    limit_px = order.get("limit_price")
+    # Alpaca expires child bracket legs at EOD if the parent uses time_in_force=day.
+    # Use a marketable GTC limit order when a reference entry price is known so legs stay GTC.
     if otype == "market" and tif == "gtc":
-        tif = "day"
+        if oclass == "bracket":
+            ref_entry = limit_px or (order.get("plan") or {}).get("entry")
+            if ref_entry is not None and float(ref_entry) > 0:
+                otype = "limit"
+                limit_px = round(float(ref_entry) * 1.005, 2)
+            else:
+                tif = "day"
+        else:
+            tif = "day"
     body = {
         "symbol": str(order["symbol"]).upper(),
         "side": str(order["side"]).lower(),
@@ -180,13 +195,8 @@ def alpaca_order_payload(order):
         body["qty"] = _norm_num(order["qty"])
     if order.get("notional") is not None:
         body["notional"] = _norm_num(order["notional"])
-    if order.get("limit_price") is not None:
-        body["limit_price"] = _norm_num(order["limit_price"])
-    stop = order.get("stop_loss_stop_price")
-    target = order.get("take_profit_limit_price")
-    oclass = order.get("order_class")
-    if (stop is not None or target is not None) and not oclass:
-        oclass = "bracket"
+    if limit_px is not None:
+        body["limit_price"] = _norm_num(limit_px)
     if oclass:
         body["order_class"] = oclass
     if target is not None:
@@ -827,6 +837,51 @@ def cmd_alpaca_sync(a):
     return 0
 
 
+def cmd_protect_alpaca(a):
+    cfg = read_json(a.config) or {}
+    if not cfg.get("paper", True):
+        raise BrokerError("protect-alpaca only runs in paper mode (paper: true)")
+    sym = a.symbol.upper()
+    qty = float(a.qty)
+    stop = float(a.stop)
+    target = float(a.target)
+    if qty <= 0:
+        raise BrokerError("qty must be > 0")
+    if stop <= 0 or target <= 0 or stop >= target:
+        raise BrokerError("requires 0 < stop ($%s) < target ($%s)" % (stop, target))
+
+    creds = load_alpaca_env(a.env_file)
+    payload = {
+        "symbol": sym,
+        "side": "sell",
+        "qty": _norm_num(qty),
+        "type": "limit",
+        "time_in_force": "gtc",
+        "order_class": "oco",
+        "take_profit": {"limit_price": _norm_num(target)},
+        "stop_loss": {"stop_price": _norm_num(stop)},
+    }
+    resp = alpaca_request("POST", "/v2/orders", creds, payload=payload)
+    rec = {
+        "at": now_utc_iso(),
+        "action": "protected_oco",
+        "mode": "alpaca_paper",
+        "order_id": resp.get("id"),
+        "symbol": sym,
+        "qty": qty,
+        "stop": stop,
+        "target": target,
+        "status": resp.get("status"),
+    }
+    append_state(a.state, rec)
+    if a.json:
+        print(json.dumps({"protected": rec, "alpaca_response": resp}, indent=2))
+    else:
+        print("PROTECTED (Alpaca Paper GTC OCO): SELL %s %s stop $%s / target $%s -> id=%s status=%s" % (
+            _norm_num(qty), sym, _norm_num(stop), _norm_num(target), resp.get("id"), resp.get("status")))
+    return 0
+
+
 def cmd_log(a):
     st = read_json(a.state) or {}
     jdoc = read_json(a.journal) or {}
@@ -926,6 +981,14 @@ def main(argv=None):
     common(p)
     p.add_argument("--env-file", default="trader/alpaca.env")
 
+    p = sub.add_parser("protect-alpaca", help="attach a GTC OCO stop-loss + take-profit to an open Alpaca position")
+    common(p)
+    p.add_argument("symbol")
+    p.add_argument("--qty", type=float, required=True)
+    p.add_argument("--stop", type=float, required=True)
+    p.add_argument("--target", type=float, required=True)
+    p.add_argument("--env-file", default="trader/alpaca.env")
+
     a = ap.parse_args(argv)
     if not a.cmd:
         ap.print_help()
@@ -937,7 +1000,7 @@ def main(argv=None):
             "close": cmd_close, "close-ticket": cmd_close_ticket,
             "fill": cmd_fill, "log": cmd_log,
             "alpaca-status": cmd_alpaca_status, "execute-alpaca": cmd_execute_alpaca,
-            "alpaca-sync": cmd_alpaca_sync,
+            "alpaca-sync": cmd_alpaca_sync, "protect-alpaca": cmd_protect_alpaca,
         }[a.cmd](a)
     except BrokerError as e:
         print("broker: %s" % e, file=sys.stderr)
